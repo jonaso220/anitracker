@@ -1,9 +1,40 @@
 import { expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import SyncStatus from '../components/SyncStatus';
-it.each([['synced', 'Sincronizado'], ['pending', 'Cambios pendientes'], ['offline', 'Sin conexión']])('shows %s outside the account menu', (status, label) => {
-  render(<SyncStatus status={status} />);
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import SyncStatus, { PENDING_GRACE_MS } from '../components/SyncStatus';
+it.each([['synced', 'Sincronizado'], ['pending', 'Cambios pendientes']])('keeps %s as a screen-reader status without taking a row', (status, label) => {
+  const { container } = render(<SyncStatus status={status} />);
   expect(screen.getByRole('status')).toHaveTextContent(label);
+  expect(container.querySelector('.sync-status')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+it('shows the bar when offline', () => {
+  const { container } = render(<SyncStatus status="offline" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
+  expect(container.querySelector('.sync-status-offline')).not.toBeNull();
+});
+it('offers a retry right away when a save failed', () => {
+  const onRetry = vi.fn();
+  render(<SyncStatus status="pending" error onRetry={onRetry} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(onRetry).toHaveBeenCalledOnce();
+});
+it('surfaces pending changes only when they do not settle, and hides again once synced', () => {
+  vi.useFakeTimers();
+  try {
+    const { container, rerender } = render(<SyncStatus status="pending" />);
+    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS - 1); });
+    expect(container.querySelector('.sync-status')).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(container.querySelector('.sync-status-pending')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    rerender(<SyncStatus status="synced" />);
+    expect(container.querySelector('.sync-status')).toBeNull();
+    // Un pendiente nuevo vuelve a esperar el plazo completo.
+    rerender(<SyncStatus status="pending" />);
+    expect(container.querySelector('.sync-status')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it('shows both conflicting values, explains preservation, and passes an explicit choice', () => {
   const onResolve = vi.fn(), onDownload = vi.fn();

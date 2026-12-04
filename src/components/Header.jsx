@@ -239,7 +239,7 @@ const Header = ({
         </div>
       </div>
       {authError && <div className="auth-error" role="alert">{authError}</div>}
-      {user && <SyncStatus status={syncStatus || (syncError || syncing ? 'pending' : 'synced')} conflict={syncConflict} onResolve={onResolveConflict} onDownload={onDownloadRecovery} onRetry={onRetrySync} />}
+      {user && <SyncStatus status={syncStatus || (syncError || syncing ? 'pending' : 'synced')} error={Boolean(syncError)} conflict={syncConflict} onResolve={onResolveConflict} onDownload={onDownloadRecovery} onRetry={onRetrySync} />}
     </header>
   );
 };

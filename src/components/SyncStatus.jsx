@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '../i18n';
 import '../styles/syncStatus.css';
 
@@ -50,9 +50,34 @@ const conflictTitle = (c) => {
   return c.field ? t('sync.conflictField', '{label} · {field}', { label: c.label, field: fieldName(c.field) }) : c.label;
 };
 
-export default function SyncStatus({ status = 'pending', conflict, onResolve, onDownload, onRetry }) {
+// Un guardado normal pasa por 'pending' un par de segundos (debounce + escritura):
+// mostrar la barra en cada edición movería toda la página. Solo aparece si lo
+// pendiente no se resuelve solo en este tiempo.
+export const PENDING_GRACE_MS = 8000;
+
+function useLingering(active, ms) {
+  const [lingering, setLingering] = useState(false);
+  useEffect(() => {
+    if (!active) return undefined;
+    const id = setTimeout(() => setLingering(true), ms);
+    return () => { clearTimeout(id); setLingering(false); };
+  }, [active, ms]);
+  return active && lingering;
+}
+
+/**
+ * Barra bajo el encabezado. Solo ocupa lugar cuando hay algo que atender (sin
+ * conexión, conflicto, actualización requerida, error o un pendiente que no
+ * avanza); con todo sincronizado el estado ya figura en el menú de la cuenta y
+ * acá queda solo como región viva para lectores de pantalla.
+ */
+export default function SyncStatus({ status = 'pending', error = false, conflict, onResolve, onDownload, onRetry }) {
   const [expanded, setExpanded] = useState(false);
   const wholeLibrary = conflict?.conflicts.some(c => c.key === '*');
+  const quietPending = status === 'pending' && !error && !conflict;
+  const lingering = useLingering(quietPending, PENDING_GRACE_MS);
+  const visible = status !== 'synced' && (!quietPending || lingering);
+  if (!visible) return <div className="sr-only"><span role="status" aria-live="polite">{statusLabel(status)}</span></div>;
   return <div className={`sync-status sync-status-${status}`}>
     <div className="sync-status-line">
       <span role="status" aria-live="polite">{statusLabel(status)}</span>
