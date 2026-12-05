@@ -23,6 +23,7 @@ export const es = {
   'detail.watchLink': 'Enlace para ver',
   'detail.watchNow': 'Ver ahora',
   'detail.watchOn': 'Ver en {platform}',
+  'detail.watchEpisodeOn': 'Ver episodio {episode} en {platform}',
   'detail.otherLinks': 'Otros enlaces de {platform}',
   'detail.actions': 'Acciones de seguimiento',
   'detail.progressTitle': '📺 Tu avance',

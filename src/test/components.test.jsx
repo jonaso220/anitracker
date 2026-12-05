@@ -385,6 +385,50 @@ describe('AnimeDetailModal', () => {
     expect(await screen.findByLabelText('Ya está en tu biblioteca')).toBeInTheDocument();
   });
 
+  describe('official link to the next episode', () => {
+    const tracked = { ...detailAnime, _isDirectory: false, _isCustomList: true, _customListId: 'l1' };
+    const withEpisodes = () => globalThis.fetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ data: { Media: {
+        relations: { edges: [
+          { relationType: 'SEQUEL', node: { id: 21, idMal: 21, type: 'ANIME', format: 'MOVIE', seasonYear: 2021, title: { romaji: 'Naruto: The Movie' }, coverImage: {} } },
+        ] },
+        streamingEpisodes: [
+          { title: 'Episode 1 - Enter: Naruto Uzumaki!', url: 'http://www.crunchyroll.com/watch/AAA/enter', site: 'Crunchyroll' },
+          { title: 'Episode 2 - My Name is Konohamaru!', url: 'https://www.crunchyroll.com/watch/BBB/konohamaru', site: 'Crunchyroll' },
+        ],
+      } } }),
+    });
+
+    it('opens the episode that comes next and follows the progress', async () => {
+      withEpisodes();
+      render(<AnimeDetailModal {...baseProps} showAnimeDetail={tracked} setShowAnimeDetail={noop} />);
+      const link = await screen.findByRole('link', { name: '▶ Ver episodio 1 en Crunchyroll' });
+      expect(link).toHaveAttribute('href', 'https://www.crunchyroll.com/watch/AAA/enter');
+      expect(link).toHaveAttribute('target', '_blank');
+
+      fireEvent.click(screen.getByRole('button', { name: /^✓ Vi el episodio 1/ }));
+      expect(screen.getByRole('link', { name: '▶ Ver episodio 2 en Crunchyroll' })).toHaveAttribute('href', 'https://www.crunchyroll.com/watch/BBB/konohamaru');
+
+      // AniList no tiene el episodio 3: no se inventa un enlace.
+      fireEvent.click(screen.getByRole('button', { name: /^✓ Vi el episodio 2/ }));
+      expect(screen.queryByRole('link', { name: /Ver episodio/ })).not.toBeInTheDocument();
+    });
+
+    it('is left out when a later season is being followed', async () => {
+      withEpisodes();
+      render(<AnimeDetailModal {...baseProps} showAnimeDetail={{ ...tracked, currentSeason: 2 }} setShowAnimeDetail={noop} />);
+      await screen.findByText('🎬 Más de este anime');
+      expect(screen.queryByRole('link', { name: /Ver episodio/ })).not.toBeInTheDocument();
+    });
+
+    it('is left out when AniList has no links for the anime', async () => {
+      render(<AnimeDetailModal {...baseProps} showAnimeDetail={tracked} setShowAnimeDetail={noop} />);
+      await screen.findByText('🎬 Más de este anime');
+      expect(screen.queryByRole('link', { name: /Ver episodio/ })).not.toBeInTheDocument();
+    });
+  });
+
   it('no longer renders the notes section', async () => {
     render(<AnimeDetailModal {...baseProps} showAnimeDetail={detailAnime} setShowAnimeDetail={noop} />);
     expect(screen.queryByText('📝 Notas')).not.toBeInTheDocument();

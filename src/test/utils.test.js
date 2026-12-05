@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clean, filterByLocalSearch, getFilteredWatched, hashString, buildBackup, parseBackup, getPlatformInfo, pickAutoWatchLink, sortStreamingLinks, isDeadPlatformUrl, buildFanStreamingLinks, getDisplayStreamingLinks, formatAiringWhen, formatAiringDate, buildAiringInfo, formatTimeAgo, formatTimeUntil, formatAiringSlot, getAiringDayIndex, groupSeasonByDay, looksSpanish } from '../utils';
+import { clean, filterByLocalSearch, getFilteredWatched, hashString, buildBackup, parseBackup, getPlatformInfo, pickAutoWatchLink, sortStreamingLinks, isDeadPlatformUrl, buildFanStreamingLinks, getDisplayStreamingLinks, formatAiringWhen, formatAiringDate, buildAiringInfo, formatTimeAgo, formatTimeUntil, formatAiringSlot, parseStreamingEpisodes, getAiringDayIndex, groupSeasonByDay, looksSpanish } from '../utils';
 
 describe('clean', () => {
   it('removes internal flags from anime object', () => {
@@ -20,6 +20,41 @@ describe('clean', () => {
   it('preserves all non-flag properties', () => {
     const anime = { id: 1, title: 'Naruto', genres: ['Action'], rating: 8.5, currentEp: 5 };
     expect(clean(anime)).toEqual(anime);
+  });
+});
+
+describe('parseStreamingEpisodes', () => {
+  const entry = (title, url = 'https://www.crunchyroll.com/watch/X/slug', site = 'Crunchyroll') => ({ title, url, site });
+
+  it('keys the links by the episode number in the title and upgrades http', () => {
+    expect(parseStreamingEpisodes([
+      entry('Episode 2 - The Journey', 'http://www.crunchyroll.com/watch/B/journey'),
+      entry('Episode 1 - The Start', 'https://www.crunchyroll.com/watch/A/start'),
+      entry('Episode 130: Scent of Danger', 'https://www.crunchyroll.com/watch/C/danger'),
+    ])).toEqual({
+      1: { site: 'Crunchyroll', url: 'https://www.crunchyroll.com/watch/A/start' },
+      2: { site: 'Crunchyroll', url: 'https://www.crunchyroll.com/watch/B/journey' },
+      130: { site: 'Crunchyroll', url: 'https://www.crunchyroll.com/watch/C/danger' },
+    });
+  });
+  it('leaves out what it cannot number instead of guessing', () => {
+    expect(parseStreamingEpisodes([
+      entry('The Movie'),
+      entry('Episode 12.5 - Recap'),
+      entry('Episode 0 - Prologue'),
+      entry('Episode 3 - Bad link', 'javascript:alert(1)'),
+      entry('Episode 4 - No site', 'https://example.com/4', ''),
+      null,
+      'Episode 5',
+    ])).toEqual({});
+  });
+  it('keeps the first link when an episode is listed twice', () => {
+    const links = parseStreamingEpisodes([entry('Episode 1 - Sub', 'https://a.example/1'), entry('Episode 1 - Dub', 'https://b.example/1')]);
+    expect(links[1].url).toBe('https://a.example/1');
+  });
+  it('returns {} for missing data', () => {
+    expect(parseStreamingEpisodes(null)).toEqual({});
+    expect(parseStreamingEpisodes(undefined)).toEqual({});
   });
 });
 

@@ -13,6 +13,12 @@ export interface StreamingLink {
   language: string;
 }
 
+/** Enlace oficial a un episodio concreto (`streamingEpisodes` de AniList). */
+export interface EpisodeLink {
+  site: string;
+  url: string;
+}
+
 /** Progreso de una temporada concreta dentro de `seasonProgress`. */
 export interface SeasonProgress {
   currentEp: number;

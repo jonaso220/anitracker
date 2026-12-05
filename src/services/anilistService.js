@@ -1,5 +1,5 @@
 import { normalizeAnime } from '../schemas/anime';
-import { buildAiringInfo } from '../utils';
+import { buildAiringInfo, parseStreamingEpisodes } from '../utils';
 import { daysOfWeek } from '../constants';
 import { anilistInternalId, ANILIST_ID_BASE, ANILIST_LEGACY_BASE, ANILIST_LEGACY_LIMIT } from '../idMigration';
 
@@ -228,8 +228,11 @@ const RELATION_LABELS = {
 };
 const RELATION_ORDER = Object.keys(RELATION_LABELS);
 
-const RELATIONS_QUERY = `query ($id: Int, $idMal: Int) {
+// Lo que pide la ficha de detalle, en un solo pedido: obras relacionadas y
+// enlaces oficiales por episodio.
+const MEDIA_DETAIL_QUERY = `query ($id: Int, $idMal: Int) {
     Media(id: $id, idMal: $idMal, type: ANIME) {
+      streamingEpisodes { title url site }
       relations {
         edges {
           relationType
@@ -269,8 +272,48 @@ function anilistRef(anime) {
   return malId ? { idMal: malId } : null;
 }
 
-const relationsCache = new Map();
-export const clearRelationsCache = () => relationsCache.clear();
+const mediaDetailCache = new Map();   // clave → Media ya resuelto (por sesión)
+const mediaDetailPending = new Map(); // clave → pedido en curso
+const relationsByMedia = new WeakMap();
+export const clearRelationsCache = () => { mediaDetailCache.clear(); mediaDetailPending.clear(); };
+
+const abortError = () => new DOMException('The operation was aborted.', 'AbortError');
+
+/**
+ * `Media` de la ficha de detalle (relaciones + enlaces por episodio), o null
+ * para fuentes sin mapeo a AniList/MAL. Cache en memoria por sesión.
+ *
+ * Las relaciones y los enlaces se piden casi a la vez desde efectos distintos:
+ * comparten un solo pedido en vez de gastar dos del límite de AniList. Por eso
+ * el `fetch` va sin `signal` (cancelarlo le cortaría el pedido al otro) y cada
+ * llamada respeta el suyo: si se aborta, rechaza con AbortError y el resultado,
+ * cuando llega, queda igual en cache para la próxima vez.
+ */
+function fetchMediaDetail(anime, { signal } = {}) {
+  const ref = anilistRef(anime);
+  if (!ref) return Promise.resolve(null);
+  const cacheKey = ref.id ? `id:${ref.id}` : `mal:${ref.idMal}`;
+  if (mediaDetailCache.has(cacheKey)) return Promise.resolve(mediaDetailCache.get(cacheKey));
+  if (signal?.aborted) return Promise.reject(abortError());
+
+  let pending = mediaDetailPending.get(cacheKey);
+  if (!pending) {
+    pending = anilistFetch(MEDIA_DETAIL_QUERY, ref)
+      .then((data) => {
+        const media = data?.data?.Media || {};
+        mediaDetailCache.set(cacheKey, media);
+        return media;
+      })
+      .finally(() => mediaDetailPending.delete(cacheKey));
+    mediaDetailPending.set(cacheKey, pending);
+  }
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
 
 /**
  * Obras relacionadas de un anime (temporadas, películas, OVAs...) vía las
@@ -279,13 +322,11 @@ export const clearRelationsCache = () => relationsCache.clear();
  * sin mapeo a AniList/MAL. Cache en memoria por sesión.
  */
 export async function fetchAnilistRelations(anime, { signal } = {}) {
-  const ref = anilistRef(anime);
-  if (!ref) return [];
-  const cacheKey = ref.id ? `id:${ref.id}` : `mal:${ref.idMal}`;
-  if (relationsCache.has(cacheKey)) return relationsCache.get(cacheKey);
+  const media = await fetchMediaDetail(anime, { signal });
+  if (!media) return [];
+  if (relationsByMedia.has(media)) return relationsByMedia.get(media);
 
-  const data = await anilistFetch(RELATIONS_QUERY, ref, { signal });
-  const edges = data?.data?.Media?.relations?.edges || [];
+  const edges = media.relations?.edges || [];
   const seen = new Set([Number(anime?.id) || 0]);
   const results = edges
     .filter((e) => e?.node && e.node.type === 'ANIME' && e.node.format !== 'MUSIC' && RELATION_LABELS[e.relationType])
@@ -299,8 +340,20 @@ export async function fetchAnilistRelations(anime, { signal } = {}) {
       return { ...rel, _relation: RELATION_LABELS[e.relationType] };
     })
     .filter(Boolean);
-  relationsCache.set(cacheKey, results);
+  relationsByMedia.set(media, results);
   return results;
+}
+
+/**
+ * Enlaces oficiales por episodio de un anime (`{ [episodio]: { site, url } }`),
+ * de los `streamingEpisodes` de AniList. Devuelve {} para fuentes sin mapeo a
+ * AniList/MAL y para lo que AniList no tiene cargado: en la práctica cubre
+ * series ya terminadas (casi todo Crunchyroll) y casi nada de lo que está en
+ * emisión. Comparte pedido y cache con `fetchAnilistRelations`.
+ */
+export async function fetchStreamingEpisodes(anime, { signal } = {}) {
+  const media = await fetchMediaDetail(anime, { signal });
+  return media ? parseStreamingEpisodes(media.streamingEpisodes) : {};
 }
 
 // Día de la semana (hora local) en que sale el próximo episodio.

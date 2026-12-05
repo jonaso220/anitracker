@@ -159,6 +159,9 @@
 .tracking-detail .detail-progress-section .episode-entry-hint { text-align: left; margin: 0.35rem 0 0.6rem; }
 
 /* ---- Detalle: una sola sección "Dónde ver" ---- */
+/* El enlace al episodio que toca y, debajo, el de la serie. */
+.detail-link-row + .detail-link-row,
+.detail-link-row + .detail-link-edit { margin-top: 0.5rem; }
 .detail-watch-extras { margin-top: 0.75rem; }
 .detail-watch-extras-label { margin: 0 0 0.4rem; color: var(--text-secondary); font-size: 0.75rem; }
 .detail-trailer-link { display: inline-flex; align-items: center; text-decoration: none; }

@@ -305,6 +305,15 @@ Vitest + Testing Library (jsdom), setup en `src/test/setup.js`. Al tocar
   ya confirmó (`fullSyncPushed`), así todo lo demás vuelve a quedar pendiente y
   un envío cortado se retoma solo; los ids de MAL se resuelven de a tandas de
   50 (`prefetchMediaIds`).
+- **Enlace al episodio que toca**: la ficha (`AnimeDetailModal`) muestra «Ver
+  episodio N en Crunchyroll» cuando AniList tiene el enlace oficial de ese
+  episodio (`fetchStreamingEpisodes` → `parseStreamingEpisodes` en `utils.ts`,
+  que saca el número del título "Episode N - …"). Cubre sobre todo series ya
+  terminadas y casi nada de lo que está en emisión, así que es un extra: sin
+  enlace no se muestra nada y queda el de la serie. No se ofrece con una
+  temporada posterior elegida (AniList numera por entrada). Relaciones y
+  enlaces salen de **un solo pedido** compartido (`fetchMediaDetail`): el
+  `fetch` va sin `signal` y cada llamada respeta el suyo.
 - **Reporte de errores**: apagado salvo que exista `VITE_ERROR_REPORT_URL`.
   Engancha `error`, `unhandledrejection` y el `ErrorBoundary` (un error de chunk
   viejo **no** se reporta: pasa en cada deploy y taparía los errores reales).

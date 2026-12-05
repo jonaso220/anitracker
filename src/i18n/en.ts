@@ -26,6 +26,7 @@ export const en: SameShapeAs<typeof es> = {
   'detail.watchLink': 'Watch link',
   'detail.watchNow': 'Watch now',
   'detail.watchOn': 'Watch on {platform}',
+  'detail.watchEpisodeOn': 'Watch episode {episode} on {platform}',
   'detail.otherLinks': 'More {platform} links',
   'detail.actions': 'Tracking actions',
   'detail.progressTitle': '📺 Your progress',

@@ -4,7 +4,7 @@ import {render,renderHook,screen,fireEvent,act,cleanup,within} from '@testing-li
 import {useAnimeActions} from '../hooks/useAnimeActions.js';
 import {useDragDrop} from '../hooks/useDragDrop.js';
 import AnimeDetailModal from '../components/modals/AnimeDetailModal.jsx';
-vi.mock('../services/anilistService.js',()=>({fetchAnilistRelations:vi.fn(async()=>[])}));
+vi.mock('../services/anilistService.js',()=>({fetchAnilistRelations:vi.fn(async()=>[]),fetchStreamingEpisodes:vi.fn(async()=>({}))}));
 const days=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 const a={id:900001,title:'QA Anime',episodes:12,currentEp:11,userRating:2,genres:[],watchLink:'https://example.com/old',synopsis:'Una historia de aventuras y amistad en la ciudad.'};
 const b={...a,id:900002,title:'QA Serie',currentEp:2};

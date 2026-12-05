@@ -6,6 +6,7 @@ import type {
   Anime,
   AnimeLike,
   CustomList,
+  EpisodeLink,
   Library,
   ParsedBackup,
   RawAiring,
@@ -277,6 +278,34 @@ export const formatAiringDate = (airingAt: number, { dateOnly = false }: { dateO
   if (dateOnly) return capitalized;
   const time = d.toLocaleTimeString(tag, { hour: '2-digit', minute: '2-digit' });
   return `${capitalized}, ${time}`;
+};
+
+/**
+ * Official per-episode links from AniList's `streamingEpisodes`, keyed by
+ * episode number. AniList only gives a title ("Episode 5 - The Journey") and a
+ * URL, so the number comes from the title: entries without one, and specials
+ * like "Episode 12.5", are left out rather than guessed. The first link wins
+ * when an episode is listed twice, and http links are upgraded to https.
+ */
+export const parseStreamingEpisodes = (list: unknown): Record<number, EpisodeLink> => {
+  const links: Record<number, EpisodeLink> = {};
+  if (!Array.isArray(list)) return links;
+  for (const item of list as unknown[]) {
+    if (!item || typeof item !== 'object') continue;
+    const { title, url, site } = item as Record<string, unknown>; // ya se comprobó que es un objeto
+    if (typeof title !== 'string' || typeof url !== 'string' || typeof site !== 'string' || !site) continue;
+    const match = /^Episode\s+(\d+)(?!\d|\.\d)/i.exec(title.trim());
+    const episode = match ? Number(match[1]) : 0;
+    if (episode < 1 || links[episode]) continue;
+    let href = '';
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'http:') parsed.protocol = 'https:';
+      if (parsed.protocol === 'https:') href = parsed.href;
+    } catch { /* URL inválida: se saltea */ }
+    if (href) links[episode] = { site, url: href };
+  }
+  return links;
 };
 
 /**

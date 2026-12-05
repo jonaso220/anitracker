@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { autoTranslatesSynopsis, dayLabel, genreLabel, linkLanguageLabel, relationLabel, t, typeLabel } from '../../i18n';
 import SeasonControls from '../SeasonControls';
-import { seasonPatch, trackingAiring } from '../../tracking';
+import { seasonNumber, seasonPatch, trackingAiring } from '../../tracking';
 import StarRating from '../StarRating';
 import { changeEpisode } from '../../libraryEdits';
 import { sanitizeUrl, pruneTranslationCache } from '../../constants';
 import { translateEnToEs } from '../../services/translationService';
 import { getPlatformInfo, formatAiringDate, airingEpisodeLabel, displaySynopsis, looksSpanish, getDisplayStreamingLinks, pickAutoWatchLink } from '../../utils';
 import { fetchTmdbExtras, parseTmdbKey, TMDB_ENABLED, TMDB_REGIONS, getPreferredRegion, setPreferredRegion } from '../../services/tmdbService';
-import { fetchAnilistRelations } from '../../services/anilistService';
+import { fetchAnilistRelations, fetchStreamingEpisodes } from '../../services/anilistService';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 const ProviderRow = ({ label, items, link }) => (
@@ -154,6 +154,20 @@ const AnimeDetailModal = ({ showAnimeDetail, setShowAnimeDetail, airingData, upd
         return () => ctrl.abort();
     }, [animeId, animeSourceKey, animeMalId]);
 
+    // --- Enlace oficial al próximo episodio (vía AniList) ---
+    // Se guarda junto al id: al pasar a otra obra (p. ej. una relacionada), los
+    // enlaces de la anterior no pueden usarse ni por un instante.
+    const [episodeLinks, setEpisodeLinks] = useState(null);
+
+    useEffect(() => {
+        if (!animeId) return undefined;
+        const ctrl = new AbortController();
+        fetchStreamingEpisodes({ id: animeId, sourceKey: animeSourceKey, malId: animeMalId }, { signal: ctrl.signal })
+            .then((links) => { if (!ctrl.signal.aborted) setEpisodeLinks({ animeId, links }); })
+            .catch((e) => { if (e?.name !== 'AbortError') console.error('AniList episode links error:', e); });
+        return () => ctrl.abort();
+    }, [animeId, animeSourceKey, animeMalId]);
+
     const openRelated = (rel) => {
         setShowAnimeDetail({ ...rel, _isWatchLater: false, _isWatched: false, _isSeason: false, _isDirectory: true });
     };
@@ -190,6 +204,13 @@ const AnimeDetailModal = ({ showAnimeDetail, setShowAnimeDetail, airingData, upd
     const hasWatchExtras = streamingLinks.length > 0 || isTmdbItem;
     const episodeComplete = a.episodes > 0 && localEp >= a.episodes;
     const progressPercent = a.episodes > 0 ? Math.round((Math.min(localEp, a.episodes) / a.episodes) * 100) : 0;
+    // El episodio que toca ver, si AniList tiene su enlace oficial. AniList
+    // tiene una entrada por temporada: con una temporada posterior elegida, la
+    // numeración ya no es la de estos enlaces (misma regla que `trackingAiring`).
+    const nextEpisode = localEp + 1;
+    const episodeLink = !episodeComplete && seasonNumber(a) === 1 && episodeLinks?.animeId === a.id
+        ? episodeLinks.links[nextEpisode]
+        : undefined;
     const changeLocalEpisode = (delta) => {
         setEpisodeDraft(null);
         setEpisodeError('');
@@ -359,6 +380,11 @@ const AnimeDetailModal = ({ showAnimeDetail, setShowAnimeDetail, airingData, upd
                             </select>
                         )}
                     </div>
+                    {episodeLink && (
+                        <div className="detail-link-row">
+                            <a href={sanitizeUrl(episodeLink.url)} target="_blank" rel="noopener noreferrer" className="platform-btn watch" style={{ '--platform-color': getPlatformInfo(episodeLink.url).color }}>▶ {t('detail.watchEpisodeOn', 'Ver episodio {episode} en {platform}', { episode: nextEpisode, platform: episodeLink.site })}</a>
+                        </div>
+                    )}
                     {effectiveWatchLink && !showLinkInput ? (
                         <div className="detail-link-row">
                             <a href={sanitizeUrl(effectiveWatchLink)} target="_blank" rel="noopener noreferrer" className="platform-btn watch" style={{ '--platform-color': watchPlatform.color }}>▶ {watchPlatform.generic ? t('detail.watchNow') : t('detail.watchOn', undefined, { platform: watchPlatform.name })}</a>

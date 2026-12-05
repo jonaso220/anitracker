@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { toAnime as jikanToAnime, searchJikan } from '../services/jikanService';
 import { toAnime as kitsuToAnime, searchKitsu, mapIncludedStreamingLinks, siteNameFromUrl } from '../services/kitsuService';
-import { toAnime as anilistToAnime, fetchAiringByIds, anilistIdsOf, fetchAnilistUserAnimeLists, fetchSeason, fetchLatestAired, fetchDirectory, fetchAnilistRelations, clearRelationsCache } from '../services/anilistService';
+import { toAnime as anilistToAnime, fetchAiringByIds, anilistIdsOf, fetchAnilistUserAnimeLists, fetchSeason, fetchLatestAired, fetchDirectory, fetchAnilistRelations, fetchStreamingEpisodes, clearRelationsCache } from '../services/anilistService';
 import { toAnime as tvmazeToAnime } from '../services/tvmazeService';
 import { toAnime as itunesToAnime } from '../services/itunesService';
 import { toAnime as vikiToAnime, searchViki, parseVikiId, vikiIdOf, fetchVikiAiringInfo, VIKI_ID_BASE } from '../services/vikiService';
@@ -671,6 +671,65 @@ describe('anilistService.fetchAnilistRelations', () => {
     const rels = await fetchAnilistRelations({ id: 20, sourceKey: 'mal:20', malId: 20 });
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(rels.map((r) => r.id)).toEqual([21]);
+  });
+});
+
+describe('anilistService.fetchStreamingEpisodes', () => {
+  beforeEach(() => { clearRelationsCache(); vi.spyOn(globalThis, 'fetch'); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const detailResponse = (streamingEpisodes, edges = []) => ({
+    ok: true,
+    json: () => Promise.resolve({ data: { Media: { relations: { edges }, streamingEpisodes } } }),
+  });
+  const naruto = { id: 20, sourceKey: 'mal:20', malId: 20 };
+
+  it('returns the official links keyed by episode', async () => {
+    globalThis.fetch.mockResolvedValueOnce(detailResponse([
+      { title: 'Episode 1 - Enter: Naruto Uzumaki!', url: 'http://www.crunchyroll.com/watch/AAA/enter', site: 'Crunchyroll' },
+    ]));
+    expect(await fetchStreamingEpisodes(naruto)).toEqual({ 1: { site: 'Crunchyroll', url: 'https://www.crunchyroll.com/watch/AAA/enter' } });
+    const { variables } = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(variables).toEqual({ idMal: 20 });
+  });
+
+  it('shares one request with the relations asked at the same time', async () => {
+    globalThis.fetch.mockResolvedValue(detailResponse(
+      [{ title: 'Episode 1 - Start', url: 'https://www.crunchyroll.com/watch/AAA/start', site: 'Crunchyroll' }],
+      [{ relationType: 'SEQUEL', node: { id: 21, idMal: 21, type: 'ANIME', format: 'TV', title: { romaji: 'Season 2' }, coverImage: {} } }],
+    ));
+    const [rels, links] = await Promise.all([fetchAnilistRelations(naruto), fetchStreamingEpisodes(naruto)]);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(rels.map((r) => r.id)).toEqual([21]);
+    expect(Object.keys(links)).toEqual(['1']);
+  });
+
+  it('an aborted caller does not cancel the request the other one is waiting for', async () => {
+    let respond;
+    globalThis.fetch.mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+    const ctrl = new AbortController();
+    const aborted = fetchAnilistRelations(naruto, { signal: ctrl.signal });
+    const waiting = fetchStreamingEpisodes(naruto);
+    ctrl.abort();
+    await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+    respond(detailResponse([{ title: 'Episode 1 - Start', url: 'https://www.crunchyroll.com/watch/AAA/start', site: 'Crunchyroll' }]));
+    expect(Object.keys(await waiting)).toEqual(['1']);
+    // Lo que llegó queda en cache: la próxima consulta no vuelve a la red.
+    expect(await fetchAnilistRelations(naruto)).toEqual([]);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries after a failed request instead of caching the failure', async () => {
+    globalThis.fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(fetchStreamingEpisodes(naruto)).rejects.toThrow('offline');
+    globalThis.fetch.mockResolvedValueOnce(detailResponse([]));
+    expect(await fetchStreamingEpisodes(naruto)).toEqual({});
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns {} without fetching for sources with no AniList/MAL mapping', async () => {
+    expect(await fetchStreamingEpisodes({ id: 100042, sourceKey: 'kitsu:42', malId: null })).toEqual({});
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });
 

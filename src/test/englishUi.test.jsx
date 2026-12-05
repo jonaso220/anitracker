@@ -32,6 +32,7 @@ vi.mock('../services/anilistService', async (importOriginal) => ({
   fetchSeason: vi.fn(() => new Promise(() => {})),
   fetchDirectory: vi.fn(() => new Promise(() => {})),
   fetchAnilistRelations: vi.fn(async () => []),
+  fetchStreamingEpisodes: vi.fn(async () => ({})),
 }));
 
 const { default: App } = await import('../App');
