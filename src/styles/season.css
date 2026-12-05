@@ -154,6 +154,12 @@
   font-size: 0.7rem;
   color: var(--text-muted);
 }
+.season-airing-next {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .season-card-airing.upcoming .season-airing-ep { color: var(--color-airing-tomorrow); }
 
 /* ============ DISCOVERY CARD (Netflix-style) ============ */

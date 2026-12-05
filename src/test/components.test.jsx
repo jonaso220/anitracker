@@ -195,6 +195,27 @@ describe('DiscoveryCard', () => {
     expect(screen.getByText('en 3 días')).toBeInTheDocument();
   });
 
+  it('shows the exact day and hour of the next episode', () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const nextAiringAt = nowSec + 3 * 86400;
+    const time = new Date(nextAiringAt * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    const { container } = render(
+      <DiscoveryCard {...baseProps} anime={discoveryAnime} airing={{ lastEpisode: 3, lastAiredAt: nowSec - 4 * 86400, nextEpisode: 4, nextAiringAt }} />
+    );
+    const next = container.querySelector('.season-airing-next');
+    expect(next).toHaveTextContent(/^Próximo: \S+ \d{2}:\d{2}$/);
+    expect(next).toHaveTextContent(time);
+  });
+
+  it('omits the next-episode line once the series has no upcoming episode', () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const { container } = render(
+      <DiscoveryCard {...baseProps} anime={discoveryAnime} airing={{ lastEpisode: 12, lastAiredAt: nowSec - 3600, nextEpisode: null, nextAiringAt: null }} />
+    );
+    expect(screen.getByText(/Último capítulo/)).toBeInTheDocument();
+    expect(container.querySelector('.season-airing-next')).not.toBeInTheDocument();
+  });
+
   it('renders no footer without airing info', () => {
     const { container } = render(<DiscoveryCard {...baseProps} anime={discoveryAnime} />);
     expect(container.querySelector('.season-card-airing')).not.toBeInTheDocument();

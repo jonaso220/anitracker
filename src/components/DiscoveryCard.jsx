@@ -1,13 +1,14 @@
 import React from 'react';
 import { genreLabel, t, typeLabel } from '../i18n';
-import { formatTimeAgo, formatTimeUntil, isFutureTimestamp } from '../utils';
+import { formatAiringSlot, formatTimeAgo, formatTimeUntil, isFutureTimestamp } from '../utils';
 
 /**
  * Card used in the Temporada and Directorio grids — image-first overlay style
  * with actions revealed on hover. The "already in your list" state takes
  * precedence over the action buttons. When `airing` info is provided, a footer
  * under the card shows the latest aired episode ("Último capítulo: 3 · hace 2
- * horas") or the countdown to the premiere.
+ * horas") or the countdown to the premiere, plus the exact day and hour of the
+ * next episode ("Próximo: vie 12:55").
  */
 const DiscoveryCard = ({
   anime,
@@ -29,21 +30,25 @@ const DiscoveryCard = ({
 
   const renderAiringFooter = () => {
     if (!airing) return null;
+    // Día y hora exactos del próximo capítulo (hora local), si ya se conoce.
+    const nextSlot = isFutureTimestamp(airing.nextAiringAt) ? formatAiringSlot(airing.nextAiringAt) : '';
     if (airing.lastEpisode && airing.lastAiredAt) {
       return (
         <div className="season-card-airing">
           <span className="season-airing-ep">{t('season.lastEpisode', 'Último capítulo')}: <strong>{airing.lastEpisode}</strong></span>
           <span className="season-airing-when">{formatTimeAgo(airing.lastAiredAt)}</span>
+          {nextSlot && <span className="season-airing-next">{t('season.nextAt', 'Próximo: {when}', { when: nextSlot })}</span>}
         </div>
       );
     }
-    if (isFutureTimestamp(airing.nextAiringAt)) {
+    if (nextSlot) {
       return (
         <div className="season-card-airing upcoming">
           <span className="season-airing-ep">
             {airing.nextEpisode > 1 ? t('season.episodeN', 'Episodio {episode}', { episode: airing.nextEpisode }) : t('season.premiere', 'Estreno')}
           </span>
           <span className="season-airing-when">{formatTimeUntil(airing.nextAiringAt)}</span>
+          <span className="season-airing-next">{nextSlot}</span>
         </div>
       );
     }

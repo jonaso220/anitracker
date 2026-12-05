@@ -280,6 +280,29 @@ export const formatAiringDate = (airingAt: number, { dateOnly = false }: { dateO
 };
 
 /**
+ * Exact day and hour of an episode, short enough for a card footer and in the
+ * user's local timezone: 'hoy 12:55', 'mañana 12:55', 'vie 12:55' up to a week
+ * ahead (a weekly show's next episode is exactly 7 days away, and today reads
+ * 'hoy', so the weekday is unambiguous) and 'vie, 18 dic 12:55' beyond it.
+ * `nowMs` is injectable for tests.
+ */
+export const formatAiringSlot = (unixSeconds: number, nowMs: number = Date.now()): string => {
+  const d = new Date(unixSeconds * 1000);
+  const tag = localeTag();
+  const time = d.toLocaleTimeString(tag, { hour: '2-digit', minute: '2-digit' });
+  // Días de calendario, no bloques de 24 h: las 23:30 de hoy y las 00:30 de
+  // mañana están a una hora, pero son días distintos.
+  const startOfDay = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
+  const dayDiff = Math.round((startOfDay(d.getTime()) - startOfDay(nowMs)) / 86_400_000);
+  if (dayDiff === 0) return t('airing.slotToday', undefined, { time });
+  if (dayDiff === 1) return t('airing.slotTomorrow', undefined, { time });
+  const date = dayDiff > 1 && dayDiff <= 7
+    ? d.toLocaleDateString(tag, { weekday: 'short' })
+    : d.toLocaleDateString(tag, { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${date} ${time}`;
+};
+
+/**
  * Relative "time ago" label (UI language) for a unix timestamp in seconds:
  * 'hace un momento', 'hace 5 minutos', 'hace 3 horas', 'hace 2 días',
  * 'hace 3 semanas', 'hace 2 meses'. `nowMs` is injectable for tests.

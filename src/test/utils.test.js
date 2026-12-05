@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clean, filterByLocalSearch, getFilteredWatched, hashString, buildBackup, parseBackup, getPlatformInfo, pickAutoWatchLink, sortStreamingLinks, isDeadPlatformUrl, buildFanStreamingLinks, getDisplayStreamingLinks, formatAiringWhen, formatAiringDate, buildAiringInfo, formatTimeAgo, formatTimeUntil, getAiringDayIndex, groupSeasonByDay, looksSpanish } from '../utils';
+import { clean, filterByLocalSearch, getFilteredWatched, hashString, buildBackup, parseBackup, getPlatformInfo, pickAutoWatchLink, sortStreamingLinks, isDeadPlatformUrl, buildFanStreamingLinks, getDisplayStreamingLinks, formatAiringWhen, formatAiringDate, buildAiringInfo, formatTimeAgo, formatTimeUntil, formatAiringSlot, getAiringDayIndex, groupSeasonByDay, looksSpanish } from '../utils';
 
 describe('clean', () => {
   it('removes internal flags from anime object', () => {
@@ -46,6 +46,24 @@ describe('formatTimeAgo', () => {
   });
   it('clamps future timestamps to "hace un momento"', () => {
     expect(formatTimeAgo(secondsAgo(-500), nowMs)).toBe('hace un momento');
+  });
+});
+
+describe('formatAiringSlot', () => {
+  const nowMs = new Date(2026, 6, 8, 12, 0, 0).getTime(); // miércoles
+  const at = (day, hours, mins) => Math.floor(new Date(2026, 6, day, hours, mins).getTime() / 1000);
+
+  it('names today and tomorrow by calendar day, not by 24-hour blocks', () => {
+    expect(formatAiringSlot(at(8, 23, 30), nowMs)).toBe('hoy 23:30');
+    expect(formatAiringSlot(at(9, 0, 30), nowMs)).toBe('mañana 00:30');
+  });
+  it('uses the weekday up to a week ahead, including next week\'s same day', () => {
+    expect(formatAiringSlot(at(10, 12, 55), nowMs)).toMatch(/^vie\.? 12:55$/);
+    expect(formatAiringSlot(at(15, 9, 5), nowMs)).toMatch(/^mié\.? 09:05$/);
+  });
+  it('adds the date once the weekday alone would be ambiguous', () => {
+    expect(formatAiringSlot(at(16, 12, 55), nowMs)).toMatch(/^jue\.?, 16 jul\.? 12:55$/);
+    expect(formatAiringSlot(at(7, 12, 55), nowMs)).toMatch(/^mar\.?, 7 jul\.? 12:55$/);
   });
 });
 
